@@ -55,7 +55,15 @@ function scoreCandidateAudit(ans) {
   let label = "SIGNIFICANT GAPS", cls = "b-reject";
   if (total >= 75) { label = "READY TO APPLY"; cls = "b-shortlist"; }
   else if (total >= 45) { label = "NEEDS TAILORING"; cls = "b-review"; }
-  return { pct: total, label, cls, expVal, keyVal };
+  // Resolve conflicting advice without changing the underlying rubric.
+  let adviceKey = actionKey;
+  if (actionKey === "add_missing_skills" && keyVal === "comprehensive") {
+    adviceKey = "highlight_projects";
+  }
+  if (actionKey === "ready_to_apply" && (keyVal !== "comprehensive" || expVal !== "meets")) {
+    adviceKey = expVal !== "meets" ? "clarify_timeline" : "add_missing_skills";
+  }
+  return { pct: total, label, cls, expVal, keyVal, adviceKey };
 }
 
 if (typeof module !== "undefined") module.exports = { score, scoreCandidateAudit, excerpt };

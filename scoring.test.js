@@ -22,3 +22,12 @@ test('literal snippet', () => {
   assert.equal(excerpt('Intro\nUsed SQL','sql'),'Used SQL');
   assert.match(excerpt('Intro','SQL'),/Check manually/);
 });
+test('comprehensive coverage avoids unsupported missing skill advice', () => {
+  const result = scoreCandidateAudit({experience_fit:'meets', keywords_presence:'comprehensive', action_priority:'add_missing_skills'});
+  assert.equal(result.pct,90);
+  assert.equal(result.adviceKey,'highlight_projects');
+});
+test('incomplete coverage keeps the skills review', () => {
+  const result = scoreCandidateAudit({experience_fit:'meets', keywords_presence:'partial', action_priority:'add_missing_skills'});
+  assert.equal(result.adviceKey,'add_missing_skills');
+});

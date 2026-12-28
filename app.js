@@ -104,7 +104,7 @@ async function evaluateCandidateAudit(provider, key, jobDesc, resumeText, candNa
       type: "choice",
       instructions: "What is the single most important action the candidate should take before applying?",
       criteria: {
-        highlight_projects: "Add concrete project bullet points with measurable outcomes and tools used.",
+        highlight_projects: "Choose one relevant project. Describe what you built, which tools you used and what changed.",
         add_missing_skills: "Incorporate critical missing keywords and frameworks from the posting into experience bullets.",
         clarify_timeline: "Clarify employment dates and career progression timeline.",
         ready_to_apply: "Resume is already strong and tailored; ready for application."
@@ -394,13 +394,13 @@ function App() {
 
     if (auditResult) {
       const ans = auditResult.evaluation.answers || {};
-      const { pct, label, cls, expVal, keyVal } = scoreCandidateAudit(ans);
-      const actionKey = choice(ans.action_priority, "highlight_projects");
+      const { pct, label, cls, expVal, keyVal, adviceKey } = scoreCandidateAudit(ans);
+
       const col = pct >= 75 ? "#4ade80" : pct >= 45 ? "#fbbf24" : "#f87171";
 
       const actionTextMap = {
-        highlight_projects: "Add concrete project bullet points with measurable outcomes and tools used.",
-        add_missing_skills: "Incorporate critical missing keywords and frameworks from the job posting into experience bullets.",
+        highlight_projects: "Choose one relevant project. Describe what you built, which tools you used and what changed.",
+        add_missing_skills: "Compare the posting with your project examples. Mention relevant tools only where you used them.",
         clarify_timeline: "Clarify employment dates and career progression timeline to satisfy tenure expectations.",
         ready_to_apply: "Your resume aligns strongly with the core requirements. Ready for submission!"
       };
@@ -419,7 +419,7 @@ function App() {
 
           <div class="advice-box">
             <h3 class="advice-title"><span class="advice-ico">${ico("bulb", 18)}</span> Primary Recommendation Before Applying</h3>
-            <p style=${{ margin: 0, fontSize: 15, fontWeight: 500 }}>${actionTextMap[actionKey] || actionTextMap.highlight_projects}</p>
+            <p style=${{ margin: 0, fontSize: 15, fontWeight: 500 }}>${actionTextMap[adviceKey] || actionTextMap.highlight_projects}</p>
           </div>
 
           <div class="grid" style=${{ gridTemplateColumns: "1fr 1fr", marginTop: 20 }}>
@@ -438,7 +438,7 @@ function App() {
           <div class="card" style=${{ marginTop: 20 }}>
             <h3>Tailoring Checklist Before Submitting</h3>
             <div class="checklist">
-              ${["Add the exact job title keywords into your professional summary.", "Verify all bullet points start with strong action verbs and include metrics (e.g. reduced load time, shipped X features).", "Ensure tools mentioned in the job description appear within project descriptions, not just a standalone skills list."].map((t) => h`<div class="check-item" key=${t}><span class="check-ico">${ico("check", 14)}</span><span>${t}</span></div>`)}
+              ${["Check that your summary accurately describes your experience.", "Verify all bullet points start with strong action verbs and include metrics (e.g. reduced load time, shipped X features).", "Ensure tools mentioned in the job description appear within project descriptions, not just a standalone skills list."].map((t) => h`<div class="check-item" key=${t}><span class="check-ico">${ico("check", 14)}</span><span>${t}</span></div>`)}
             </div>
           </div>
 
@@ -696,7 +696,7 @@ function App() {
                 <small style=${{ color: "var(--mute)" }}>${c.fileName} · ${c.date}</small>
               </div>
             </div>
-            <span class=${"badge " + f.cls}>${f.percent}% ${f.label.toLowerCase()}</span>
+            <span class=${"badge " + f.cls}>${f.percent}/100 · ${f.label === "REVIEW" ? "Review" : f.label === "HIGHER" ? "Higher fit" : "Lower fit"}</span>
           </button>`;
         })}</div>`
           : h`<${Empty} icon="users">${mine.length ? "No candidates match this filter." : "No resumes screened yet for this position."}<//>`}</div>
