@@ -6,50 +6,17 @@ const PROXY = "https://square-dawn-54f7.shakeelahmedsanjrani.workers.dev/";
 const LINKS = { hf: "https://huggingface.co/shakeel143", gh: "https://github.com/shakeel143", mail: "mailto:shakeelsanjrani143@gmail.com" };
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-const store = {
-  get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  del: (k) => { try { localStorage.removeItem(k); } catch {} }
+// Never load legacy saved keys or resumes into this session.
+const clearSession = () => {
+  if (!confirm("Clear this session and any JevHire v1.0 data saved on this site?")) return;
+  try {
+    for (const k of ["jevhire_key","jevhire_provider","JEV_JOBS","JEV_CANDIDATES"]) localStorage.removeItem(k);
+  } catch { alert("Browser storage unavailable. Clear site data in browser settings."); }
+  location.reload();
 };
-const split = (s) => (s || "").split(",").map((x) => x.trim()).filter(Boolean);
-const cleanKey = (k) => (k || "").replace(/^bearer\s+/i, "").replace(/["'\s]/g, "");
-const choice = (a, fb) => {
-  if (!a) return fb;
-  const v = a.choice !== undefined ? a.choice : a;
-  return String(typeof v === "object" && v ? v.choice || v.label || fb : v).toLowerCase();
-};
-
-// ---------- Recruiter scoring ----------
-function score(job, ans) {
-  const S = Number(job.shortlistThreshold || 75), R = Number(job.reviewThreshold || 45);
-  ans = ans || {};
-  const exp = { meets: 30, does_not_meet: 5 }[choice(ans.experience, "unclear")] ?? 15;
-  const evi = { strong: 15, weak: 4 }[choice(ans.evidence_quality, "moderate")] ?? 8;
-  const part = (list, key, max) => {
-    const pts = list.reduce((t, _, i) => t + ({ match: 10, partial: 5 }[choice(ans[key + i], "missing")] || 0), 0);
-    return list.length ? Math.round((pts / (list.length * 10)) * max) : max;
-  };
-  const req = part(split(job.required), "req_", 40), pref = part(split(job.preferred), "pref_", 15);
-  const percent = Math.min(100, Math.max(5, exp + evi + req + pref));
-  const label = percent >= S ? "SHORTLIST" : percent >= R ? "REVIEW" : "REJECT";
-  return { percent, label, cls: "b-" + label.toLowerCase(), parts: [["Required skills", req, 40], ["Experience", exp, 30], ["Preferred skills", pref, 15], ["Evidence depth", evi, 15]] };
-}
-
-// ---------- Candidate self-audit scoring ----------
-function scoreCandidateAudit(ans) {
-  ans = ans || {};
-  const expVal = choice(ans.experience_fit, "borderline");
-  const keyVal = choice(ans.keywords_presence, "partial");
-  const actionKey = choice(ans.action_priority, "highlight_projects");
-  const keyPoints = { comprehensive: 45, partial: 25, sparse: 10 }[keyVal] ?? 25;
-  const expPoints = { meets: 35, borderline: 20, underqualified: 8 }[expVal] ?? 20;
-  const actionPoints = actionKey === "ready_to_apply" ? 20 : 10;
-  const total = Math.min(98, Math.max(10, keyPoints + expPoints + actionPoints));
-  let label = "SIGNIFICANT GAPS", cls = "b-reject";
-  if (total >= 75) { label = "READY TO APPLY"; cls = "b-shortlist"; }
-  else if (total >= 45) { label = "NEEDS TAILORING"; cls = "b-review"; }
-  return { pct: total, label, cls, expVal, keyVal };
-}
+const consent = provider => confirm("Send resume text and job criteria to " +
+  (provider === "openrouter" ? "OpenRouter" : "TypeSafe through a Cloudflare Worker") +
+  "? Use only authorized data. Remove sensitive details first. Long inputs may be truncated.");
 
 function extractEmail(text) {
   const m = (text || "").match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
@@ -98,7 +65,7 @@ async function evaluate(provider, key, job, cand) {
   if (or) { headers["HTTP-Referer"] = location.origin; headers["X-Title"] = "JevHire"; }
   const res = await fetch(or ? "https://openrouter.ai/api/alpha/decisions" : PROXY, {
     method: "POST", headers,
-    body: JSON.stringify({ model: or ? "~typesafe/jev-latest" : "jev-latest", questions: q, state: { job_title: job.title, minimum_years_required: job.experience, required_skills: req, preferred_skills: pref, candidate_name: cand.name, resume_text: cand.text.slice(0, 10000) } })
+    body: JSON.stringify({ model: or ? "~typesafe/jev-latest" : "jev-latest", questions: q, state: { job_title: job.title, minimum_years_required: job.experience, required_skills: req, preferred_skills: pref, resume_text: cand.text.slice(0, 10000) } })
   });
   if (!res.ok) throw new Error(`${or ? "OpenRouter" : "Jev"} returned ${res.status}${res.status === 401 ? " — your API key was rejected." : ""}`);
   const raw = await res.json();
@@ -141,7 +108,7 @@ async function evaluateCandidateAudit(provider, key, jobDesc, resumeText, candNa
     body: JSON.stringify({
       model: or ? "~typesafe/jev-latest" : "jev-latest",
       questions: q,
-      state: { candidate_name: candName || "Candidate", job_description: jobDesc.slice(0, 8000), resume_text: resumeText.slice(0, 8000) }
+      state: { job_description: jobDesc.slice(0, 8000), resume_text: resumeText.slice(0, 8000) }
     })
   });
   if (!res.ok) throw new Error(`${or ? "OpenRouter" : "Jev"} returned ${res.status}`);
@@ -232,16 +199,16 @@ const KeyGuide = ({ p, first }) => h`<details class="guide" open=${first}>
     <li>Sign in, or create a free account. "Continue with Google" works.</li>
     <li>Click <b>Create Key</b>, type any name (for example <i>JevHire</i>), then confirm.</li>
     <li>Copy the key. It starts with <code>sk-or-v1-</code> and is shown only once, so copy it right away.</li>
-    <li>Paste it in the box above and press <b>${first ? "Save and start" : "Save key"}</b>.</li>
+    <li>Paste it in the box above and press <b>${first ? "Connect" : "Connect"}</b>.</li>
   </ol>
   <p class="guide-note">If screening fails with a credits message, add a small balance in your OpenRouter account under <b>Credits</b>, then try again.</p>`
   : h`<ol>
     <li>Use the TypeSafe key given to you by the person or team who set up your access.</li>
     <li>Copy the whole key. Do not add spaces or quotation marks.</li>
-    <li>Paste it in the box above and press <b>${first ? "Save and start" : "Save key"}</b>.</li>
+    <li>Paste it in the box above and press <b>${first ? "Connect" : "Connect"}</b>.</li>
   </ol>
   <p class="guide-note">Don't have one? <a href=${LINKS.mail}>Email us</a> or choose <b>OpenRouter</b> above, which anyone can sign up for.</p>`}
-  <p class="guide-note">${ico("shield", 13)} Your key is saved only in this browser and is never shared with anyone else.</p>
+  <p class="guide-note">${ico("shield", 13)} Session only. OpenRouter receives its key directly. TypeSafe requests, including your key, pass through a Cloudflare Worker.</p>
 </details>`;
 
 const KeyForm = ({ provider, keyVal, onSave, onCancel, onClear, first }) => {
@@ -257,12 +224,12 @@ const KeyForm = ({ provider, keyVal, onSave, onCancel, onClear, first }) => {
         <input id="key" type=${show ? "text" : "password"} autocomplete="off" placeholder=${p === "openrouter" ? "sk-or-v1-…" : "Paste your TypeSafe key"} value=${k} onChange=${(e) => setK(e.target.value)} onInput=${(e) => setK(e.target.value)}/>
         <button type="button" class="pw-btn" aria-label=${show ? "Hide key" : "Show key"} onClick=${() => setShow(!show)}>${ico(show ? "eyeoff" : "eye", 18)}</button>
       </div>
-      <div class="hint">Stored only in this browser. Sent directly to your selected provider.</div></div>
+      <div class="hint">Reload to forget this key.</div></div>
     <${KeyGuide} p=${p} first=${first}/>
     <div class="actions">
       ${!first && h`<button class="btn ghost danger" onClick=${onClear}>Disconnect</button>`}
       ${!first && h`<button class="btn ghost" onClick=${onCancel}>Cancel</button>`}
-      <button class=${"btn " + (first ? "block" : "")} disabled=${!cleanKey(k)} onClick=${save}>${first ? "Save and start" : "Save key"}</button></div></div>`;
+      <button class=${"btn " + (first ? "block" : "")} disabled=${!cleanKey(k)} onClick=${save}>${first ? "Connect" : "Connect"}</button></div></div>`;
 };
 
 const JobForm = ({ job, onSave, onCancel }) => {
@@ -270,7 +237,8 @@ const JobForm = ({ job, onSave, onCancel }) => {
   const submit = (e) => {
     e.preventDefault();
     const f = new FormData(e.target), s = Number(f.get("s")), r = Number(f.get("r"));
-    if (r >= s) return setErr("The review threshold must be lower than the shortlist threshold.");
+    if (!split(f.get("req")).length) return setErr("Enter a required skill.");
+    if (r >= s) return setErr("The review threshold must be lower than the higher fit threshold.");
     onSave({ id: job?.id || Date.now(), title: f.get("title").trim(), experience: f.get("exp"), required: f.get("req").trim(), preferred: f.get("pref").trim(), shortlistThreshold: s, reviewThreshold: r });
   };
   return h`<form class="card form" onSubmit=${submit}>
@@ -281,8 +249,8 @@ const JobForm = ({ job, onSave, onCancel }) => {
     <div class="field"><label>Required skills</label><input name="req" defaultValue=${job?.required} placeholder="Kotlin, Git, Compose" required/><div class="hint">Separate with commas. Worth 40% of candidate fit score.</div></div>
     <div class="field"><label>Preferred skills</label><input name="pref" defaultValue=${job?.preferred} placeholder="Firebase, REST APIs"/></div>
     <div class="field"><label>Decision thresholds</label>
-      <div class="two"><div><input type="number" name="s" min="2" max="100" defaultValue=${job?.shortlistThreshold || 75} required/><div class="hint">Shortlist at or above (%)</div></div>
-      <div><input type="number" name="r" min="1" max="99" defaultValue=${job?.reviewThreshold || 45} required/><div class="hint">Review at or above (%). Below is rejected.</div></div></div>
+      <div class="two"><div><input type="number" name="s" min="2" max="100" defaultValue=${job?.shortlistThreshold || 75} required/><div class="hint">Higher fit at or above (%)</div></div>
+      <div><input type="number" name="r" min="1" max="99" defaultValue=${job?.reviewThreshold || 45} required/><div class="hint">Review at or above (%). Below indicates lower fit.</div></div></div>
       ${err && h`<div class="hint" style=${{ color: "var(--bad)" }}>${err}</div>`}</div>
     <div class="actions"><button type="button" class="btn ghost" onClick=${onCancel}>Cancel</button><button class="btn">${job ? "Save changes" : "Create job"}</button></div></form>`;
 };
@@ -292,16 +260,49 @@ const Ring = ({ pct, color }) => {
   return h`<div class="ring"><svg width="132" height="132"><circle cx="66" cy="66" r=${r} fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/><circle cx="66" cy="66" r=${r} fill="none" stroke=${color} stroke-width="10" stroke-linecap="round" stroke-dasharray=${c} stroke-dashoffset=${c * (1 - pct / 100)}/></svg><b>${pct}%</b></div>`;
 };
 
+function Sample({mode, exit}) {
+  const [index, select] = useState(0);
+  const samples = [
+    {name: "Sample A", text: "Three years building Python services.\nOptimized SQL reports for weekly sales.\nCompleted a Docker workshop.",
+      skills: ["match","match","partial"], experience: "meets", evidence: "strong",
+      keywords: "comprehensive", fit: "meets", action: "ready_to_apply"},
+    {name: "Sample B", text: "Studied Python in a short course.\nCreated a spreadsheet dashboard.",
+      skills: ["partial","missing","missing"], experience: "unclear", evidence: "moderate",
+      keywords: "sparse", fit: "borderline", action: "highlight_projects"}
+  ];
+  const x = samples[index];
+  const recruiter = mode === "recruiter";
+  const result = score({required:"Python, SQL", preferred:"Docker"}, {
+    experience:x.experience, evidence_quality:x.evidence,
+    req_0:x.skills[0], req_1:x.skills[1], pref_0:x.skills[2]
+  });
+  const audit = scoreCandidateAudit({experience_fit:x.fit, keywords_presence:x.keywords, action_priority:x.action});
+  return h`<section class="card sample">
+    <button class="back" onClick=${exit}>← Exit demo</button>
+    <p class="hint">SYNTHETIC DEMO · Predefined answers · No AI request</p>
+    <h2>Backend developer</h2>
+    <p>2 years of experience · Python and SQL required · Docker preferred</p>
+    <div class="actions">${samples.map((row,i) => h`<button key=${i} class=${i === index ? "btn" : "btn ghost"} onClick=${() => select(i)}>${row.name}</button>`)}</div>
+    <p>${x.text}</p>
+    <h3 aria-live="polite">${recruiter ? "Role fit · " + result.percent + "/100" : "Self-audit · " + audit.pct + "/100 · " + audit.label}</h3>
+    ${recruiter ? result.parts.map(([name,n,max]) => h`<div key=${name} class="srow">${name}<strong>${n} / ${max}</strong></div>`) :
+      h`<p>${index ? "Describe a project with specific tools and outcomes. Only add skills you can demonstrate." : "Check the role requirements before applying."}</p>`}
+    <h3>Resume excerpts</h3>
+    ${["Python","SQL","Docker"].map((s,i) => h`<div key=${s} class="srow"><span>${s}<small class="example">${excerpt(x.text,s)}</small></span>${x.skills[i]}</div>`)}
+  </section>`;
+}
+
 function App() {
+  const [demo, setDemo] = useState(false);
   const [mode, setMode] = useState("recruiter");
   const [page, setPage] = useState("dashboard");
-  const [provider, setProvider] = useState(store.get("jevhire_provider", "openrouter"));
-  const [key, setKey] = useState(store.get("jevhire_key", ""));
+  const [provider, setProvider] = useState("openrouter");
+  const [key, setKey] = useState("");
   const [keyModal, setKeyModal] = useState(false);
-  const [jobs, setJobs] = useState(store.get("JEV_JOBS", [{ id: 1, title: "Android Developer", experience: "2", required: "Kotlin, Git", preferred: "Jetpack Compose, Firebase, Java", shortlistThreshold: 75, reviewThreshold: 45 }]));
+  const [jobs, setJobs] = useState([{ id: 1, title: "Android Developer", experience: "2", required: "Kotlin, Git", preferred: "Jetpack Compose, Firebase, Java", shortlistThreshold: 75, reviewThreshold: 45 }]);
   const [selId, setSelId] = useState(jobs[0]?.id);
   const [editing, setEditing] = useState(null);
-  const [cands, setCands] = useState(store.get("JEV_CANDIDATES", []));
+  const [cands, setCands] = useState([]);
   const [sel, setSel] = useState(null);
   const [filter, setFilter] = useState("ALL");
   const [batchQueue, setBatchQueue] = useState([]);
@@ -318,10 +319,10 @@ function App() {
   const [isAuditing, setIsAuditing] = useState(false);
 
   const say = (msg, err) => { setToast({ msg, err }); setTimeout(() => setToast(null), 4000); };
-  const saveJobs = (v) => { setJobs(v); store.set("JEV_JOBS", v); };
-  const saveCands = (v) => { setCands(v); store.set("JEV_CANDIDATES", v); };
-  const saveKey = (k, p) => { store.set("jevhire_key", k); store.set("jevhire_provider", p); setKey(k); setProvider(p); setKeyModal(false); say("API key saved"); };
-  const clearKey = () => { store.del("jevhire_key"); setKey(""); setKeyModal(false); };
+  const saveJobs = (v) => { setJobs(v); };
+  const saveCands = (v) => { setCands(v); };
+  const saveKey = (k, p) => { setKey(k); setProvider(p); setKeyModal(false); say("Key connected for this session"); };
+  const clearKey = () => { clearSession(); };
 
   const header = h`<header class="topbar">
     <button class="brand" onClick=${() => { setPage("dashboard"); setAuditResult(null); }}>
@@ -335,13 +336,15 @@ function App() {
     ${key && h`<button class="pill" onClick=${() => setKeyModal(true)}><span class="dot"></span>${provider === "openrouter" ? "OpenRouter" : "TypeSafe"} connected</button>`}
   </header>`;
 
-  const wrap = (body) => h`<div class="app">${header}<main class="main">${body}</main><${Footer}/>
+  const wrap = (body) => h`<div class="app">${header}<main class="main"><div class="notice"><span>v1.1 · Human review required. AI scores can be wrong. Use sample data. Live analysis sends text to the selected service.</span><button class="btn ghost sm" onClick=${clearSession}>Clear session & saved data</button></div>${body}</main><${Footer}/>
     ${keyModal && h`<div class="overlay" onClick=${() => setKeyModal(false)}><div class="modal" onClick=${(e) => e.stopPropagation()}><h2>API settings</h2><${KeyForm} provider=${provider} keyVal=${key} onSave=${saveKey} onCancel=${() => setKeyModal(false)} onClear=${clearKey}/></div></div>`}
     ${toast && h`<div class=${"toast " + (toast.err ? "err" : "")} role="status">${toast.msg}</div>`}</div>`;
 
+  if (demo) return wrap(h`<${Sample} mode=${mode} exit=${() => setDemo(false)}/>`);
   if (!key) return wrap(h`<div class="card welcome">
     <div class="welcome-logo"><span class="logo">J</span></div>
-    <h1 style=${{ fontSize: 34 }}>Add your API key to start</h1>
+    <h1 style=${{ fontSize: 34 }}>Explore JevHire</h1>
+    <button class="btn" onClick=${() => setDemo(true)}>Try sample · no key required</button>
     <p class="lead">JevHire has no shared key. Connect your OpenRouter or TypeSafe key to screen resumes.</p>
     <${KeyForm} provider=${provider} keyVal="" first onSave=${saveKey}/></div>`);
 
@@ -366,9 +369,11 @@ function App() {
       e.preventDefault();
       if (!auditJobText.trim()) return say("Please paste a target Job Description first.", true);
       if (!auditResumeText.trim()) return say("Please upload your resume file.", true);
+      if (!consent(provider)) return;
       setIsAuditing(true);
       try {
         const ev = await evaluateCandidateAudit(provider, key, auditJobText, auditResumeText, auditCandidateName);
+        scoreCandidateAudit(ev.answers);
         setAuditResult({ evaluation: ev, jobText: auditJobText, fileName: auditFile?.name, name: auditCandidateName });
       } catch (err) { say(err.message, true); }
       setIsAuditing(false);
@@ -488,8 +493,9 @@ function App() {
   // ==========================================
   if (page === "create-job") return wrap(h`<button class="back" onClick=${() => setPage("dashboard")}>← Back to dashboard</button><${JobForm} onCancel=${() => setPage("dashboard")} onSave=${(j) => { saveJobs([j, ...jobs]); setSelId(j.id); setPage("dashboard"); }}/>`);
   if (page === "edit-job" && editing) return wrap(h`<button class="back" onClick=${() => setPage("dashboard")}>← Back to dashboard</button><${JobForm} job=${editing} onCancel=${() => setPage("dashboard")} onSave=${(j) => {
+    if (cands.some(c => c.jobId === j.id) && !confirm("Editing removes prior evaluations for this job. Continue?")) return;
     saveJobs(jobs.map((x) => (x.id === j.id ? j : x)));
-    saveCands(cands.map((c) => (c.jobId === j.id ? { ...c, job: j, jobTitle: j.title } : c)));
+    saveCands(cands.filter(c => c.jobId !== j.id));
     setPage("dashboard");
   }}/>`);
 
@@ -516,13 +522,17 @@ function App() {
       if (!batchQueue.length) return;
       const valid = batchQueue.filter((q) => q.status === "ready" && q.text);
       if (!valid.length) return say("No valid readable resumes found in queue.", true);
+      if (!consent(provider)) return;
+      const failed = [];
       const newEvaluated = [];
       for (let i = 0; i < valid.length; i++) {
         setEvaluatingIndex(i);
         const item = valid[i];
         try {
           const ev = await evaluate(provider, key, job, { name: item.name, text: item.text });
+          score(job, ev.answers);
           newEvaluated.push({
+            source: item.text.slice(0, 10000),
             id: Date.now() + i,
             jobId: job.id,
             name: item.name || "Candidate",
@@ -535,11 +545,13 @@ function App() {
             date: new Date().toLocaleDateString()
           });
         } catch (err) {
+          failed.push(item);
           say(`Failed for ${item.name}: ${err.message}`, true);
         }
       }
       setEvaluatingIndex(-1);
       saveCands([...newEvaluated, ...cands]);
+      if (failed.length) { setBatchQueue(failed); return say(failed.length + " unscored. Retry these files.", true); }
       say(`Successfully screened ${newEvaluated.length} candidates!`);
       setBatchQueue([]);
       setPage("dashboard");
@@ -593,9 +605,9 @@ function App() {
 
   if (page === "result" && sel) {
     const a = sel.evaluation.answers || {}, f = score(sel.job, a);
-    const col = { SHORTLIST: "#4ade80", REVIEW: "#fbbf24", REJECT: "#f87171" }[f.label];
+    const col = { HIGHER: "#4ade80", REVIEW: "#fbbf24", LOWER: "#f87171" }[f.label];
     const tag = (v) => h`<span class=${"tag t-" + v}>${v.replace(/_/g, " ")}</span>`;
-    const skills = (title, list, p) => h`<div class="card"><h3>${title}</h3>${list.length ? list.map((s, i) => h`<div class="srow" key=${s}><span>${s}</span>${tag(choice(a[p + i], "missing"))}</div>`) : h`<p class="muted">None listed.</p>`}</div>`;
+    const skills = (title, list, p) => h`<div class="card"><h3>${title}</h3>${list.length ? list.map((s, i) => h`<div class="srow" key=${s}><span>${s}<small class="example">${excerpt(sel.source, s)}</small></span>${tag(choice(a[p + i], "missing"))}</div>`) : h`<p class="muted">None listed.</p>`}</div>`;
     return wrap(h`<button class="back" onClick=${() => setPage("dashboard")}>← Back to dashboard</button><div class="result">
       <div class="hero"><${Ring} pct=${f.percent} color=${col}/>
         <div>
@@ -611,7 +623,7 @@ function App() {
       <div class="bars">${f.parts.map(([l, v, m]) => h`<div class="bar" key=${l}><small>${l}</small><b>${v}/${m}</b><div class="track"><i style=${{ width: (v / m) * 100 + "%" }}></i></div></div>`)}</div>
       <div class="grid" style=${{ gridTemplateColumns: "1fr 1fr" }}>
         <div class="card"><h3>Experience</h3><div class="srow"><span>Needs ${sel.job.experience}+ years</span>${tag(choice(a.experience, "unclear"))}</div><div class="srow"><span>Project evidence</span>${tag(choice(a.evidence_quality, "moderate"))}</div></div>
-        <div class="card"><h3>Thresholds</h3><div class="srow"><span>Shortlist</span><b>≥ ${sel.job.shortlistThreshold}%</b></div><div class="srow"><span>Review</span><b>≥ ${sel.job.reviewThreshold}%</b></div></div>
+        <div class="card"><h3>Thresholds</h3><div class="srow"><span>Higher fit</span><b>≥ ${sel.job.shortlistThreshold}%</b></div><div class="srow"><span>Review</span><b>≥ ${sel.job.reviewThreshold}%</b></div></div>
         ${skills("Required skills", split(sel.job.required), "req_")}${skills("Preferred skills", split(sel.job.preferred), "pref_")}</div>
       <details><summary>Raw Jev decision JSON</summary><pre>${JSON.stringify(sel.evaluation.raw, null, 2)}</pre></details></div>`);
   }
@@ -627,7 +639,7 @@ function App() {
     <div class="features">
       <span class="feature">${ico("zap", 15)} Batch screening</span>
       <span class="feature">${ico("target", 15)} Ranked by fit score</span>
-      <span class="feature">${ico("shield", 15)} Data stays in your browser</span>
+      <span class="feature">${ico("shield", 15)} AI requests send resume text externally</span>
     </div>
     <section class="grid">
       <div class="card"><div class="card-head"><h2>Jobs (${jobs.length})</h2><button class="btn sm" onClick=${() => setPage("create-job")}>${ico("plus", 14)} New job</button></div>
@@ -635,7 +647,7 @@ function App() {
         <div class="jobs">${jobs.length === 0 ? h`<${Empty} icon="building">No jobs yet. Create one to start screening.<//>` : jobs.map((j) => h`<div key=${j.id} class=${"job " + (j.id === job?.id ? "on" : "")} onClick=${() => setSelId(j.id)}>
           <div class="job-top"><span class="job-title">${j.title}</span><span class="count">${cands.filter((c) => c.jobId === j.id).length} screened</span></div>
           <div class="chips"><span class="chip">${j.experience}+ yrs</span>${split(j.required).map((s) => h`<span class="chip" key=${s}>${s}</span>`)}</div>
-          <div class="hint">Shortlist ≥${j.shortlistThreshold}% · Review ≥${j.reviewThreshold}%</div>
+          <div class="hint">Higher fit ≥${j.shortlistThreshold}% · Review ≥${j.reviewThreshold}%</div>
           <div class="row-actions"><button class="btn ghost sm" onClick=${(e) => { e.stopPropagation(); setEditing(j); setPage("edit-job"); }}>Edit</button>
             <button class="btn ghost sm danger" onClick=${(e) => { e.stopPropagation(); if (!confirm("Delete this job and its evaluations?")) return; const r = jobs.filter((x) => x.id !== j.id); saveJobs(r); saveCands(cands.filter((c) => c.jobId !== j.id)); if (selId === j.id) setSelId(r[0]?.id); }}>Delete</button></div></div>`)}</div></div>
       <div class="card">
@@ -648,8 +660,8 @@ function App() {
           <div class="stat"><b>${sorted.length ? score(job, sorted[0].evaluation.answers).percent + "%" : "–"}</b><span>Top match</span></div>
           <div class="stat"><b>${latest ? latest.percent + "%" : "–"}</b><span>Latest</span></div>
         </div>
-        <button class="btn block" disabled=${!job} onClick=${() => { setBatchQueue([]); setPage("batch-upload"); }}>${ico("upload", 16)} Upload & screen resumes (.pdf, .docx)</button>
-        ${mine.length > 0 && h`<div class="tabs">${["ALL", "SHORTLIST", "REVIEW", "REJECT"].map((t) => h`<button key=${t} class=${"tab " + (filter === t ? "on" : "")} onClick=${() => setFilter(t)}>${t[0] + t.slice(1).toLowerCase()}</button>`)}</div>`}
+        <button class="btn block" disabled=${!job} onClick=${() => { setBatchQueue([]); setPage("batch-upload"); }}>${ico("upload", 16)} Upload & screen resumes (.pdf, .docx, .txt)</button>
+        ${mine.length > 0 && h`<div class="tabs">${["ALL", "HIGHER", "REVIEW", "LOWER"].map((t) => h`<button key=${t} class=${"tab " + (filter === t ? "on" : "")} onClick=${() => setFilter(t)}>${t[0] + t.slice(1).toLowerCase()}</button>`)}</div>`}
         ${shown.length > 0 ? h`<div class="cands">${shown.map((c, rank) => {
           const f = score(job, c.evaluation.answers);
           return h`<button key=${c.id} class="cand" onClick=${() => { setSel(c); setPage("result"); }}>
