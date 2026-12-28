@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JevHire — AI Hiring Intelligence</title>
+  <meta name="description" content="Screen resumes against your job requirements with AI. Developed by Shakeel Ahmed Sanjrani.">
+
+  <!-- Browser UI colour (mobile address bar) -->
+  <meta name="theme-color" content="#f5f7fc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a1020" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- Link previews (WhatsApp, LinkedIn, etc.) -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="JevHire — AI Hiring Intelligence">
+  <meta property="og:description" content="Screen resumes against your job requirements with AI.">
+
+  <!-- Favicon (inline SVG, no extra file needed) -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-family='Arial' font-size='38' font-weight='800' text-anchor='middle' fill='white'%3EJ%3C/text%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+  <!-- PDF.js for PDF files -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Mammoth.js for Word (.docx) files -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+  <style>
+    /* Shown instantly while React loads; replaced when the app renders */
+    .boot{min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#64748b}
+    .boot div{display:flex;flex-direction:column;align-items:center;gap:14px;font-weight:600}
+    .boot i{width:34px;height:34px;border-radius:50%;border:3px solid #4f46e5;border-right-color:transparent;animation:bs .7s linear infinite}
+    @keyframes bs{to{transform:rotate(360deg)}}
+  </style>
+</head>
+<body>
+  <div id="root"><div class="boot"><div><i></i>Loading JevHire…</div></div></div>
+  <noscript><p style="padding:24px;font-family:system-ui">JevHire needs JavaScript enabled to run.</p></noscript>
+  <script src="app.js"></script>
+</body>
+</html>
