@@ -1,22 +1,27 @@
----
-title: JevHire
-emoji: 🧠
-colorFrom: indigo
-colorTo: red
-sdk: static
-pinned: false
-app_file: index.html
----
-
 # JevHire
 
-Compare resumes against a role or check your own application. Built by Shakeel Ahmed Sanjrani with React, HTM and Jev.
+Compare resumes with a job description or review your own application before submitting it. JevHire shows the criteria behind a score so you can check them against the original resume.
 
-## Try v1.1
+[Hugging Face Space](https://huggingface.co/spaces/shakeel143/JevHire) · [v1.1.0 source](https://github.com/shakeel143/jevhire/tree/v1.1.0) · [Changes since v1.0](https://github.com/shakeel143/jevhire/compare/v1.0-original...v1.1.0)
 
-Run `python -m http.server 8080 --bind 127.0.0.1` from this folder. Open http://127.0.0.1:8080 and choose **Try sample**. Switch between the two fictional resumes and the Recruiter Mode and Candidate Audit tabs. The sample calculates scores from predefined answers without a key or inference calls. Page assets still require internet access.
+| Workflow | What you can do |
+| --- | --- |
+| Recruiter Mode | Define required and preferred skills, compare multiple resumes, inspect excerpts and export CSV. |
+| Candidate Audit | Check keyword coverage and experience against a posting, then review a suggested edit. |
 
-Use Node 18+ for `node --test scoring.test.js`. No npm install is needed. The [original Space](https://huggingface.co/spaces/shakeel143/JevHire) may run an earlier version. Git tag v1.0-original preserves the original snapshot. Only index.html, app.js, scoring.js and style.css are active application files.
+Built by [Shakeel Ahmed Sanjrani](https://github.com/shakeel143) using React, HTM and Jev. The browser parses documents with PDF.js and Mammoth. Jev returns structured choices and JavaScript applies the scoring rules.
+
+## Quick start
+
+```bash
+git clone https://github.com/shakeel143/jevhire.git
+cd jevhire
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open http://127.0.0.1:8080 and choose **Try sample**. Switch between the two fictional resumes and the Recruiter Mode and Candidate Audit tabs. The sample calculates scores from predefined answers without a key or inference calls. Page assets still require internet access.
+
+Use Node 18+ for `node --test scoring.test.js`. No npm install is needed. The Space is deployed separately from GitHub. Git tag v1.0-original preserves the original snapshot. Only index.html, app.js, scoring.js and style.css are active application files.
 
 ## Live workflow
 
