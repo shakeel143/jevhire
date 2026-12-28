@@ -54,6 +54,17 @@ async function readFile(file) {
   return file.text();
 }
 
+function providerError(or, status) {
+  const advice = {
+    401: "Check the selected provider and API key.",
+    402: "Check account credits and the key spending limit before retrying.",
+    429: "Rate limit reached. Wait before retrying."
+  };
+  const error = new Error(`${or ? "OpenRouter" : "TypeSafe gateway"} (${status}). ${advice[status] || "Request failed. Check the provider before retrying."}`);
+  error.status = status;
+  return error;
+}
+
 async function evaluate(provider, key, job, cand) {
   const req = split(job.required), pref = split(job.preferred), q = {};
   q.experience = { type: "choice", instructions: `Does the candidate demonstrate at least ${job.experience} years of relevant professional experience?`, criteria: { meets: `Clearly demonstrates at least ${job.experience} years.`, does_not_meet: `Clearly has less than ${job.experience} years.`, unclear: "Timeline is ambiguous or not stated." } };
@@ -67,7 +78,7 @@ async function evaluate(provider, key, job, cand) {
     method: "POST", headers,
     body: JSON.stringify({ model: or ? "~typesafe/jev-latest" : "jev-latest", questions: q, state: { job_title: job.title, minimum_years_required: job.experience, required_skills: req, preferred_skills: pref, resume_text: cand.text.slice(0, 10000) } })
   });
-  if (!res.ok) throw new Error(`${or ? "OpenRouter" : "Jev"} returned ${res.status}${res.status === 401 ? " — your API key was rejected." : ""}`);
+  if (!res.ok) throw providerError(or, res.status);
   const raw = await res.json();
   return { raw, answers: raw.answers || raw.choices?.[0]?.answers || {} };
 }
@@ -111,7 +122,7 @@ async function evaluateCandidateAudit(provider, key, jobDesc, resumeText, candNa
       state: { job_description: jobDesc.slice(0, 8000), resume_text: resumeText.slice(0, 8000) }
     })
   });
-  if (!res.ok) throw new Error(`${or ? "OpenRouter" : "Jev"} returned ${res.status}`);
+  if (!res.ok) throw providerError(or, res.status);
   const raw = await res.json();
   return { raw, answers: raw.answers || raw.choices?.[0]?.answers || {} };
 }
@@ -316,12 +327,13 @@ function App() {
   const [auditResumeText, setAuditResumeText] = useState("");
   const [auditCandidateName, setAuditCandidateName] = useState("");
   const [auditResult, setAuditResult] = useState(null);
+  const [auditError, setAuditError] = useState("");
   const [isAuditing, setIsAuditing] = useState(false);
 
   const say = (msg, err) => { setToast({ msg, err }); setTimeout(() => setToast(null), 4000); };
   const saveJobs = (v) => { setJobs(v); };
   const saveCands = (v) => { setCands(v); };
-  const saveKey = (k, p) => { setKey(k); setProvider(p); setKeyModal(false); say("Key connected for this session"); };
+  const saveKey = (k, p) => { setKey(k); setProvider(p); setKeyModal(false); say("Key set for this session"); };
   const clearKey = () => { clearSession(); };
 
   const header = h`<header class="topbar">
@@ -333,7 +345,7 @@ function App() {
       <button role="tab" aria-selected=${mode === "recruiter"} class=${"mode-btn " + (mode === "recruiter" ? "on" : "")} onClick=${() => { setMode("recruiter"); setPage("dashboard"); }}>${ico("building", 15)} Recruiter Mode</button>
       <button role="tab" aria-selected=${mode === "candidate"} class=${"mode-btn " + (mode === "candidate" ? "on" : "")} onClick=${() => { setMode("candidate"); setAuditResult(null); }}>${ico("user", 15)} Candidate Audit</button>
     </div>
-    ${key && h`<button class="pill" onClick=${() => setKeyModal(true)}><span class="dot"></span>${provider === "openrouter" ? "OpenRouter" : "TypeSafe"} connected</button>`}
+    ${key && h`<button class="pill" onClick=${() => setKeyModal(true)}><span class="dot"></span>${provider === "openrouter" ? "OpenRouter" : "TypeSafe"} key set</button>`}
   </header>`;
 
   const wrap = (body) => h`<div class="app">${header}<main class="main"><div class="notice"><span>v1.1 · Human review required. AI scores can be wrong. Use sample data. Live analysis sends text to the selected service.</span><button class="btn ghost sm" onClick=${clearSession}>Clear session & saved data</button></div>${body}</main><${Footer}/>
@@ -370,12 +382,13 @@ function App() {
       if (!auditJobText.trim()) return say("Please paste a target Job Description first.", true);
       if (!auditResumeText.trim()) return say("Please upload your resume file.", true);
       if (!consent(provider)) return;
+      setAuditError("");
       setIsAuditing(true);
       try {
         const ev = await evaluateCandidateAudit(provider, key, auditJobText, auditResumeText, auditCandidateName);
         scoreCandidateAudit(ev.answers);
         setAuditResult({ evaluation: ev, jobText: auditJobText, fileName: auditFile?.name, name: auditCandidateName });
-      } catch (err) { say(err.message, true); }
+      } catch (err) { setAuditError(err.message); }
       setIsAuditing(false);
     };
 
@@ -480,6 +493,7 @@ function App() {
         </div>
 
         <div class="actions">
+          ${auditError && h`<p role="alert" class="note warn">${auditError}</p>`}
           <button class="btn block" style=${{ marginTop: 8 }} disabled=${isAuditing || parsing || !auditFile || !auditJobText.trim()}>
             ${isAuditing ? h`<${Spinner}/> Auditing Resume with Jev…` : h`${ico("zap", 16)} Audit Resume Fit & Get Suggestions`}
           </button>
@@ -545,13 +559,18 @@ function App() {
             date: new Date().toLocaleDateString()
           });
         } catch (err) {
-          failed.push(item);
-          say(`Failed for ${item.name}: ${err.message}`, true);
+          failed.push({...item, reason: err.message});
+          if ([401, 402, 429].includes(err.status)) {
+            for (const rest of valid.slice(i + 1)) {
+              failed.push({...rest, reason: "Paused after provider error. Not sent."});
+            }
+            break;
+          }
         }
       }
       setEvaluatingIndex(-1);
       saveCands([...newEvaluated, ...cands]);
-      if (failed.length) { setBatchQueue(failed); return say(failed.length + " unscored. Retry these files.", true); }
+      if (failed.length) { setBatchQueue(failed); return say(failed.length + " unscored. See details below.", true); }
       say(`Successfully screened ${newEvaluated.length} candidates!`);
       setBatchQueue([]);
       setPage("dashboard");
@@ -590,7 +609,8 @@ function App() {
                     ${item.phone && h`<${Contact} icon="phone" text=${item.phone}/>`}
                   </div>
                 </div></div>
-              <span class=${"q-status " + (item.status === "ready" ? "ok" : "bad")}>${active ? h`<${Spinner}/>` : item.status === "ready" ? ico("check", 14) : ico("alert", 14)} ${active ? "Scoring" : item.status === "ready" ? "Ready" : "Error"}</span></div>`;
+              ${item.reason && !running && h`<p class="note warn" role="alert">${item.reason}</p>`}
+              <span class=${"q-status " + (item.status === "ready" && !item.reason ? "ok" : "bad")}>${active ? h`<${Spinner}/>` : item.status === "ready" && !item.reason ? ico("check", 14) : ico("alert", 14)} ${active ? "Scoring" : item.reason ? "Unscored" : item.status === "ready" ? "Ready" : "Error"}</span></div>`;
           })}
         </div>`}
 
